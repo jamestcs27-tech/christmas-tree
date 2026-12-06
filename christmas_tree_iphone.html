@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050914">
+<title>圣诞节快乐 宝贝✨</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050914}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#fff;touch-action:pan-y}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 44%,transparent 22%,rgba(1,5,15,.2) 65%,rgba(1,4,12,.82) 100%)}
+.ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:calc(env(safe-area-inset-top) + 30px) 20px calc(env(safe-area-inset-bottom) + 22px);pointer-events:none;text-align:center}
+h1{font-size:clamp(25px,6vw,38px);font-weight:600;letter-spacing:.08em;margin:0;text-shadow:0 0 12px #f6d88a,0 0 32px rgba(255,190,76,.5);animation:titleGlow 3s ease-in-out infinite alternate}
+.subtitle{font-size:12px;letter-spacing:.28em;color:#d8cba9;margin-top:10px;opacity:.82}
+.spacer{flex:1}
+.bottom{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
+.hint{font-size:11px;letter-spacing:.12em;color:rgba(231,236,246,.62)}
+.controls{display:flex;gap:10px;pointer-events:auto}
+button{appearance:none;border:1px solid rgba(238,210,145,.42);background:rgba(10,19,31,.55);backdrop-filter:blur(12px);color:#f8e8bd;border-radius:999px;padding:11px 17px;font-size:12px;letter-spacing:.08em;box-shadow:0 0 20px rgba(233,190,99,.08)}
+button:active{transform:scale(.97)}
+@keyframes titleGlow{from{filter:brightness(.9)}to{filter:brightness(1.22)}}
+@media(prefers-reduced-motion:reduce){h1{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="闪耀的3D粒子圣诞树"></canvas>
+<div class="vignette"></div>
+<main class="ui">
+  <h1>圣诞节快乐 宝贝✨</h1>
+  <div class="subtitle">MERRY CHRISTMAS</div>
+  <div class="spacer"></div>
+  <div class="bottom">
+    <div class="hint">轻触屏幕 · 感受圣诞的闪耀</div>
+    <div class="controls">
+      <button id="musicBtn" type="button">♫ 开启音乐</button>
+      <button id="motionBtn" type="button">✧ 暂停旋转</button>
+    </div>
+  </div>
+</main>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d',{alpha:false});
+const musicBtn=document.getElementById('musicBtn'),motionBtn=document.getElementById('motionBtn');
+let W=0,H=0,DPR=1,particles=[],snow=[],rot=0,playing=true,last=0,raf=0;
+const TAU=Math.PI*2;
+const rand=(a,b)=>a+Math.random()*(b-a);
+function resize(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,1.7);
+  canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  makeParticles();makeSnow();
+}
+function makeParticles(){
+  particles=[];
+  const count=Math.min(1450,Math.max(650,Math.floor(W*H/520)));
+  for(let i=0;i<count;i++){
+    const t=Math.random(),a=rand(0,TAU),radius=(1-t)*(.24+Math.random()*.76);
+    particles.push({y:t, a, r:radius, size:rand(.65,2.25), phase:rand(0,TAU), speed:rand(.5,1.8),
+      color:Math.random()<.16?'gold':Math.random()<.12?'red':'green'});
+  }
+  // spiral garland
+  for(let i=0;i<190;i++)particles.push({y:i/190,a:i/190*TAU*5.2,r:.91,size:rand(1.2,2.2),phase:rand(0,TAU),speed:1.1,color:'gold',garland:true});
+  // glowing tree topper
+  for(let i=0;i<36;i++)particles.push({y:-.07,a:i/36*TAU,r:rand(.015,.09),size:rand(1,2.6),phase:rand(0,TAU),speed:1.8,color:'star'});
+}
+function makeSnow(){
+  snow=Array.from({length:Math.min(105,Math.max(48,Math.floor(W/5)))},()=>({x:rand(0,W),y:rand(0,H),r:rand(.6,2.1),v:rand(12,34),drift:rand(-9,9),alpha:rand(.25,.8)}));
+}
+function project(p,time){
+  const treeH=Math.min(H*.60,W*.78),treeW=Math.min(W*.72,H*.48);
+  const cx=W/2,base=H*.73,top=base-treeH;
+  const y=top+p.y*treeH;
+  const taper=Math.max(.018,1-p.y);
+  const angle=p.a+rot+(p.garland?0:Math.sin(time*.00045+p.phase)*.018);
+  const rad=(p.garland?.47:.49)*treeW*taper*p.r;
+  const x=cx+Math.cos(angle)*rad;
+  const z=Math.sin(angle)*rad;
+  const perspective=1+(z/(treeW||1))*.25;
+  return {x,y:y-z*.28,scale:perspective,z};
+}
+function glow(x,y,r,color,alpha){
+  ctx.globalAlpha=alpha;
+  ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=r*5;
+  ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+}
+function drawTree(time,dt){
+  ctx.fillStyle='#050914';ctx.fillRect(0,0,W,H);
+  // distant soft aurora
+  const haze=ctx.createRadialGradient(W*.5,H*.48,5,W*.5,H*.48,Math.max(W,H)*.65);
+  haze.addColorStop(0,'rgba(17,70,56,.22)');haze.addColorStop(.48,'rgba(8,32,42,.13)');haze.addColorStop(1,'rgba(3,8,18,0)');
+  ctx.fillStyle=haze;ctx.fillRect(0,0,W,H);
+  // soft tree silhouette
+  const treeH=Math.min(H*.60,W*.78),treeW=Math.min(W*.72,H*.48),cx=W/2,base=H*.73,top=base-treeH;
+  const grad=ctx.createLinearGradient(cx-treeW/2,top,cx+treeW/2,base);
+  grad.addColorStop(0,'rgba(25,106,76,.10)');grad.addColorStop(1,'rgba(4,36,32,.02)');
+  ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(cx,top);ctx.lineTo(cx-treeW*.52,base);ctx.lineTo(cx+treeW*.52,base);ctx.closePath();ctx.fill();
+  // tree trunk
+  ctx.fillStyle='rgba(127,82,43,.7)';ctx.fillRect(cx-treeW*.035,base-3,treeW*.07,treeH*.105);
+  // ornaments and luminous particles
+  const ordered=particles.map(p=>({p,q:project(p,time)})).sort((a,b)=>a.q.z-b.q.z);
+  for(const {p,q} of ordered){
+    const pulse=.65+.35*Math.sin(time*.002*p.speed+p.phase);
+    const size=p.size*q.scale*(p.garland?1.0:1);
+    let color=p.color==='gold'?'#ffd77a':p.color==='red'?'#ff6473':p.color==='star'?'#fff2b0':(p.phase%2>.9?'#b8ffe0':'#48e6a0');
+    if(p.color==='green')color='#58e6a7';
+    glow(q.x,q.y,size,color,(p.garland?.58:.48)+pulse*.42);
+  }
+  // starburst at the top
+  const sx=cx,sy=top-5,sp=1+.12*Math.sin(time*.003);
+  ctx.save();ctx.translate(sx,sy);ctx.rotate(time*.00018);
+  ctx.shadowColor='#ffe7a1';ctx.shadowBlur=28;ctx.fillStyle='#fff1bd';
+  ctx.beginPath();
+  for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=(i%2?7:17)*sp;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
+  ctx.closePath();ctx.fill();ctx.restore();
+  // ground reflection
+  const floor=ctx.createRadialGradient(cx,base,2,cx,base,treeW*.7);
+  floor.addColorStop(0,'rgba(250,203,112,.17)');floor.addColorStop(1,'rgba(250,203,112,0)');
+  ctx.fillStyle=floor;ctx.fillRect(cx-treeW,base-20,treeW*2,treeH*.2);
+  // snowfall
+  ctx.shadowBlur=0;
+  for(const s of snow){
+    s.y+=s.v*dt/1000;s.x+=s.drift*dt/1000;
+    if(s.y>H+5){s.y=-5;s.x=rand(0,W)}
+    if(s.x<-5)s.x=W+5;if(s.x>W+5)s.x=-5;
+    ctx.globalAlpha=s.alpha;ctx.fillStyle='#eaf5ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();
+  }
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+}
+function frame(t){
+  if(!last)last=t;const dt=Math.min(40,t-last);last=t;
+  if(playing)rot+=dt*.00012;
+  drawTree(t,dt);raf=requestAnimationFrame(frame);
+}
+addEventListener('resize',resize,{passive:true});
+resize();raf=requestAnimationFrame(frame);
+motionBtn.addEventListener('click',()=>{playing=!playing;motionBtn.textContent=playing?'✧ 暂停旋转':'✧ 继续旋转'});
+// Original gentle bell-like ambient melody synthesized locally; no audio file or network needed.
+let audio=null,master=null,melodyTimer=null,noteIndex=0;
+const notes=[659.25,783.99,880,783.99,698.46,587.33,523.25,587.33,659.25,783.99,698.46,587.33];
+function playNote(freq){
+  if(!audio||audio.state!=='running')return;
+  const now=audio.currentTime;
+  const osc=audio.createOscillator(),gain=audio.createGain();
+  osc.type='sine';osc.frequency.setValueAtTime(freq,now);
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.exponentialRampToValueAtTime(.055,now+.035);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+.75);
+  osc.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+.8);
+  const overtone=audio.createOscillator(),g2=audio.createGain();
+  overtone.type='triangle';overtone.frequency.value=freq*2;
+  g2.gain.setValueAtTime(.0001,now);g2.gain.exponentialRampToValueAtTime(.012,now+.025);g2.gain.exponentialRampToValueAtTime(.0001,now+.45);
+  overtone.connect(g2);g2.connect(master);overtone.start(now);overtone.stop(now+.5);
+}
+async function toggleMusic(){
+  try{
+    if(!audio){
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC){musicBtn.textContent='设备暂不支持音乐';return}
+      audio=new AC();master=audio.createGain();master.gain.value=.65;master.connect(audio.destination);
+    }
+    if(audio.state==='suspended')await audio.resume();
+    if(melodyTimer){clearInterval(melodyTimer);melodyTimer=null;master.gain.setTargetAtTime(0,audio.currentTime,.08);musicBtn.textContent='♫ 开启音乐'}
+    else{master.gain.setTargetAtTime(.65,audio.currentTime,.08);playNote(notes[noteIndex++%notes.length]);melodyTimer=setInterval(()=>{playNote(notes[noteIndex++%notes.length])},560);musicBtn.textContent='♫ 关闭音乐'}
+  }catch(e){musicBtn.textContent='点击重试音乐'}
+}
+musicBtn.addEventListener('click',toggleMusic);
+canvas.addEventListener('pointerdown',e=>{
+  // A small sparkle burst effect by briefly shifting the tree's rotation.
+  rot+=.22;
+},{passive:true});
+})();
+</script>
+</body>
+</html>
